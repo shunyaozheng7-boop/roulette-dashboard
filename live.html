@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#10201c"><link rel="stylesheet" href="assets/style.css"><title>实时版 · 轮盘模拟</title></head><body>
+<main id="app"><p class="mute">正在查找实时版地址…</p></main>
+<script>
+/* 固定入口：实时版运行在顺耀的 Windows 电脑上（Cloudflare 临时隧道，重启后地址会变）。
+   电脑把当前地址写在本仓库 live-url 分支的 live.json；这里读取、确认在线后跳转。 */
+(async()=>{
+  const app=document.getElementById('app'), STATIC='index.html';
+  const fail=(why)=>{app.innerHTML=`<div class="banner red">实时版暂时打不开：${why}</div>
+    <p>实时版由顺耀的 Windows 电脑提供，电脑关机、睡眠、断网或刚重启时会暂停。请稍后再试，或先看 <a href="${STATIC}">静态版</a>（约每 10 分钟更新）。</p>`;};
+  let url;
+  try{
+    const r=await fetch('https://api.github.com/repos/shunyaozheng7-boop/roulette-dashboard/contents/live.json?ref=live-url',{headers:{Accept:'application/vnd.github.raw+json'},cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    url=(await r.json()).url;
+    if(!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url||'')) throw new Error('地址格式不对');
+  }catch(e){ return fail('读取地址失败（'+e.message+'）'); }
+  try{
+    const ctl=new AbortController(); setTimeout(()=>ctl.abort(),12000);
+    const s=await (await fetch(url+'/status.json',{cache:'no-store',signal:ctl.signal})).json();
+    if(s.last_ingest_age_s!=null && s.last_ingest_age_s>900) app.innerHTML=`<div class="banner red">实时版在线，但已 ${Math.round(s.last_ingest_age_s/60)} 分钟没收到新数据，正在跳转…</div>`;
+  }catch(e){ return fail('电脑上的服务器没有响应'); }
+  location.replace(url+'/');
+})();
+</script></body></html>

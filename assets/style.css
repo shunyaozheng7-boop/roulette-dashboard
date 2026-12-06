@@ -214,3 +214,9 @@ footer p{margin:6px 0} footer a{color:var(--accent-2)}
   .daily-table-wrap{display:none}
   .daily-cards{display:block}
 }
+
+/* 静态版顶部：实时版入口 */
+.live-link{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;max-width:1088px;margin:10px auto 0;padding:10px 14px;border-radius:10px;background:#eaf6ef;border:1px solid #bfe3cd;font-size:14px}
+.live-link a{font-weight:600;color:#147a4b;text-decoration:none}
+.live-link .mute{font-size:12px}
+@media (max-width:1120px){.live-link{margin:10px 16px 0}}

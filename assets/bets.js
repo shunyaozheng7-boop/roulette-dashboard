@@ -2,11 +2,11 @@ layout('bets.html');
 (async()=>{
 const app=$('#app');
 try{
-  const [S, BI] = await Promise.all([getJSON('data/strategy.json'), getJSON('data/bets/index.json')]);
+  let [S, BI] = await Promise.all([getJSON('data/strategy.json'), getJSON('data/bets/index.json')]);
   const V=S.versions;
   const days=[...new Set((BI.chunks||[]).map(c=>c.day))].sort();
   const today=S.today_date||days[days.length-1]||'';
-  app.innerHTML=`<p class="one-line">实时模拟的下注记录，按版本查看。时间为 GMT+8（来源写入时间，不是精确开奖时间）。</p>
+  app.innerHTML=`<p class="one-line">实时模拟的下注记录，按版本查看。时间为 GMT+8（来源写入时间，不是精确开奖时间）。${IS_LIVE?'实时版每 30 秒自动刷新。':''}</p>
   <section class="panel">
     <div class="tabs-wrap"><div class="tabs" id="vtabs">${V.map((v,i)=>`<button class="tab ${i===0?'on':''}" data-v="${esc(v)}">${esc(vMeta(v).short)}</button>`).join('')}</div></div>
     <div class="row">
@@ -109,6 +109,22 @@ try{
     downloadCSV('forward_bets_'+ver+'.csv',rows);
   };
   await reload();
+  if(IS_LIVE){
+    const refresh=async()=>{
+      if(document.hidden) return;
+      try{
+        const nb=await getJSON('data/bets/index.json');
+        const old={}; (BI.chunks||[]).forEach(c=>{old[c.day+'/'+c.hour]=c.n;});
+        (nb.chunks||[]).forEach(c=>{const k=c.day+'/'+c.hour; if(old[k]!==c.n) delete cache[k];});
+        BI=nb;
+        const sel=$('#f-day'), have=new Set([...sel.options].map(o=>o.value));
+        [...new Set((nb.chunks||[]).map(c=>c.day))].sort().forEach(d=>{if(!have.has(d)){const o=document.createElement('option');o.value=d;o.textContent=d;sel.appendChild(o);}});
+        await ensure(sel.value); render();
+      }catch(e){ $('#msg').textContent='自动刷新失败：'+e.message+'（稍后重试）'; }
+    };
+    setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden) refresh(); });
+  }
 }catch(e){
   app.innerHTML='<div class="banner red">数据加载失败：'+esc(e.message)+'</div>';
 }

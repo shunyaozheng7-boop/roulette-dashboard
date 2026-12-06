@@ -1,6 +1,11 @@
 /* 公共函数：加载 JSON、号码属性、迷你图、页眉页脚。纯静态，无外部依赖。 */
 const RED = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
 const GROUP_NAME = {FA:'Front A', MA:'Mid A', BA:'Back A'};
+/* 实时版 = 顺耀电脑上的服务器（非 github.io）：每 30 秒自动刷新；GitHub Pages 版约每 10 分钟更新 */
+const IS_LIVE = !/\.github\.io$/i.test(location.hostname);
+const REFRESH_MS = 30000;
+const STATIC_URL = 'https://shunyaozheng7-boop.github.io/roulette-dashboard/';
+const LIVE_LINK = STATIC_URL + 'live.html';
 function attrs(n){
   if(n===null||n===undefined) return null;
   if(n===0) return {colour:'Green',oe:'Zero',hl:'Zero',dozen:'Zero',col:'Zero'};
@@ -20,7 +25,7 @@ function sgn(n,d=1){if(n===null||n===undefined||Number.isNaN(Number(n)))return '
 function cls(n){return n>0?'pos':(n<0?'neg':'');}
 function chip(n){const a=attrs(n);return n===null||n===undefined?'<span class="mute">?</span>':`<span class="chip c-${a.colour}">${n}</span>`;}
 function gmt8ToMs(s){return Date.parse(String(s).replace(' ','T')+'+08:00');}
-function ageText(ms){const m=Math.round(ms/60000);if(m<2)return '刚刚';if(m<60)return m+' 分钟前';const h=m/60;return h.toFixed(1)+' 小时前';}
+function ageText(ms){if(ms<120000)return Math.max(0,Math.round(ms/1000))+' 秒前';const m=Math.round(ms/60000);if(m<60)return m+' 分钟前';const h=m/60;return h.toFixed(1)+' 小时前';}
 function downloadCSV(name,rows){
   const csv='\ufeff'+rows.map(r=>r.map(v=>{v=v===null||v===undefined?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
@@ -83,11 +88,13 @@ function layout(active){
   document.body.insertAdjacentHTML('afterbegin',
     `<header class="top"><div class="brand"><h1>轮盘模拟</h1><span class="sub">虚拟资金 · GMT+8</span></div>
      <nav>${pages.map(p=>`<a href="${p[0]}" class="${p[0]===active?'on':''}">${p[1]}</a>`).join('')}</nav></header>`);
+  if(!IS_LIVE) document.querySelector('header.top').insertAdjacentHTML('afterend',
+    `<div class="live-link"><a href="${LIVE_LINK}">⚡ 打开实时版（约每 30 秒自动刷新）→</a><span class="mute">本页为静态版，约每 10 分钟更新</span></div>`);
   document.body.insertAdjacentHTML('beforeend', `<footer>
     <p>仅为数据研究与虚拟资金模拟，不涉及真实下注、博彩账户、充值或提款。单零轮盘庄家优势 2.70%，短期盈利不是长期优势。</p>
     <details><summary>数据来源与局限</summary>
       <p>数据来源：<a href="https://livecasinodata.com/research-api">LiveCasinoData.com Research API</a>（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>）。游戏：Evolution Auto Roulette。</p>
-      <p>①时间为来源记录写入时间（约每 3.4 分钟批量写入约 5 局），不是精确开奖时间，误差最多约 3.5 分钟；②来源约漏 2% 的局，缺失不补、不推测；③来源不提供 Round ID；④历史仍在回补，较早日期可能不完整；⑤本站为静态页面，每小时更新一次，不是实时。所有时间为 GMT+8（马来西亚时间）。本站公开，知道链接的人都能查看。</p>
+      <p>①时间为来源记录写入时间（约每 3.4 分钟批量写入约 5 局），不是精确开奖时间，误差最多约 3.5 分钟；②来源约漏 2% 的局，缺失不补、不推测；③来源不提供 Round ID；④历史仍在回补，较早日期可能不完整；⑤${IS_LIVE?'本页为实时版，由顺耀的 Windows 电脑提供，每 30 秒自动刷新；数据源约每 3.5 分钟批量写入一次，所以最新一局通常比实际开奖晚约 1–5 分钟；电脑关机或断网时本页无法打开，可改看 <a href="'+STATIC_URL+'">静态版</a>（约每 10 分钟更新）。':'本页为静态版，约每 10 分钟更新一次，不是实时；实时版见页顶链接。'}所有时间为 GMT+8（马来西亚时间）。本站公开，知道链接的人都能查看。</p>
     </details>
   </footer>`);
 }

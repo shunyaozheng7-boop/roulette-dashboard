@@ -1,5 +1,7 @@
 layout('index.html');
-(async()=>{
+let dsel='', firstDraw=true, drawing=false;
+async function draw(){
+if(drawing) return; drawing=true;
 const app=$('#app');
 try{
   const [S, Sum] = await Promise.all([getJSON('data/strategy.json'), getJSON('data/summary.json')]);
@@ -9,7 +11,7 @@ try{
   const healthLabel=c.health_label||health;
   let html='';
   html+=`<p class="one-line">仅为<b>虚拟资金模拟</b>，不涉及真实下注。每注期望为负（庄家优势 2.70%），短期盈亏不能说明优势。</p>`;
-  if(ageMs>2.5*3600e3) html+=`<div class="banner red">⚠ 数据生成于 ${esc(S.generated_at_gmt8)}，已 ${ageText(ageMs)} 未更新，可能已过期。</div>`;
+  if(ageMs>(IS_LIVE?5*60e3:2.5*3600e3)) html+=`<div class="banner red">⚠ 数据生成于 ${esc(S.generated_at_gmt8)}，已 ${ageText(ageMs)} 未更新，可能已过期。</div>`;
   else if(health!=='ok') html+=`<div class="banner red">⚠ 生成快照时采集器状态：${esc(healthLabel)}。最新一局 ${esc(c.last_round_time_gmt8||'–')}。</div>`;
   html+=`<div class="status">
     <span><span class="dot ${health==='ok'?'ok':(health==='warn'?'warn':'bad')}"></span>${esc(healthLabel)}</span>
@@ -18,7 +20,7 @@ try{
     <span class="sep">·</span>
     <span>最新一局 ${esc(c.last_round_time_gmt8||'–')}</span>
     <span class="sep">·</span>
-    <span>今日 ${esc(today)}</span>
+    <span>今日 ${esc(today)}</span>${IS_LIVE?'<span class="sep">·</span><span class="mute">实时版 · 每 30 秒自动刷新</span>':''}
   </div>`;
 
   html+=`<div class="sec-head"><h2>今日实时模拟</h2><span class="hint">每天 00:00 重置为 RM250 · 8 个版本各自独立</span></div>`;
@@ -74,14 +76,15 @@ try{
     <p style="margin:12px 0 0;font-size:13px">每个 Session 理论期望盈亏：v1 <b class="neg">${sgn(th.exp_pl,2)}</b>　v2 <b class="neg">${sgn(t2.exp_pl,2)}</b>　（止盈概率约 ${th.p_tp!=null?(th.p_tp*100).toFixed(1)+'%':'–'} / ${(t2.p_tp*100||0).toFixed? (t2.p_tp*100).toFixed(1)+'%':'–'}，止损约 ${th.p_sl!=null?(th.p_sl*100).toFixed(1)+'%':'–'} / ${t2.p_sl!=null?(t2.p_sl*100).toFixed(1)+'%':'–'}）。</p>
   </details>`;
 
+  const refOpen=!!(document.querySelector('details.ref')||{}).open;
   app.innerHTML=html;
+  if(refOpen&&$('details.ref')) $('details.ref').open=true;
   for(const v of V){
     const cv=(S.curves_today||{})[v];
     const end=(((S.today||{})[v]||{}).net_pl);
     spark($('#sp-'+CSS.escape(v)), cv&&cv.points, end);
   }
 
-  let dsel='';
   function dailyRows(){
     const rows=[];
     for(const v of V){if(dsel&&v!==dsel)continue;for(const r of (S.daily||{})[v]||[]) rows.push([r,v]);}
@@ -113,6 +116,7 @@ try{
     }).join('')||`<p class="mute">还没有每日记录。过了今晚 00:00，今天这一行才会固化，并开始出现历史行。</p>`;
   }
   renderDaily();
+  $('#dtabs').querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',(x.dataset.v||'')===dsel));
   $('#dtabs').addEventListener('click',e=>{
     const b=e.target.closest('.tab');if(!b)return;
     dsel=b.dataset.v||'';
@@ -124,7 +128,14 @@ try{
     dailyRows().forEach(([r,v])=>rows.push([r.day,v,r.sessions,r.tp,r.sl,r.insufficient,r.bets,r.wins,r.losses,r.win_rate,r.turnover,r.net_pl,r.roi,r.max_drawdown,r.end_balance,r.live?'是':'否']));
     downloadCSV('forward_daily.csv',rows);
   };
+  firstDraw=false;
 }catch(e){
-  app.innerHTML='<div class="banner red">数据加载失败：'+esc(e.message)+'</div>';
+  if(firstDraw) app.innerHTML='<div class="banner red">数据加载失败：'+esc(e.message)+'</div>';
+  else { const st=$('.status'); if(st&&!$('#refresh-err')) st.insertAdjacentHTML('beforeend','<span id="refresh-err" class="neg">· 自动刷新失败（'+esc(e.message)+'），稍后重试</span>'); }
+}finally{ drawing=false; }
 }
-})();
+draw();
+if(IS_LIVE){
+  setInterval(()=>{ if(!document.hidden) draw(); }, REFRESH_MS);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) draw(); });
+}
