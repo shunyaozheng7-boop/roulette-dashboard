@@ -1,6 +1,10 @@
 # Evolution Auto Roulette 数据研究（公开静态站点）
 
-纯静态 GitHub Pages 站点：Dashboard、历史开奖、策略虚拟资金模拟（实时 / 回测 / 理论分开展示）。
+纯静态 GitHub Pages 站点，两页：
+
+- `index.html` 实时成绩：每个策略版本今日虚拟资金模拟表现与每日成绩表
+- `bets.html` 下注记录：按版本筛选、导出 CSV
+
 **仅为数据研究与虚拟资金模拟，不涉及任何真实下注。** 轮盘为负期望，短期盈利不是长期优势。
 
 数据来源：[LiveCasinoData.com Research API](https://livecasinodata.com/research-api)，许可 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。

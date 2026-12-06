@@ -2,37 +2,129 @@ layout('index.html');
 (async()=>{
 const app=$('#app');
 try{
-const S=await getJSON('data/summary.json');
-const c=S.collector,t=S.totals,an=S.anomalies;
-const ageMs=Date.now()-gmt8ToMs(S.generated_at_gmt8);
-let html='';
-html+=`<div class="banner">本站为<b>公开静态页面</b>（每小时由研究主机推送一次，非实时）。仅为数据研究与虚拟资金测试，不涉及真实下注。</div>`;
-if(ageMs>2.5*3600e3) html+=`<div class="banner red">⚠ 本页数据生成于 ${esc(S.generated_at_gmt8)}，距今已 ${ageText(ageMs)}，超过正常的每小时更新间隔，数据可能已过期（研究主机的发布任务可能停止了）。</div>`;
-if(c.health!=='ok') html+=`<div class="banner red">⚠ 生成该快照时采集器状态：${esc(c.health_label)}（心跳距生成时 ${c.heartbeat_age_s??'?'} 秒，最新一局距生成时 ${c.data_age_s!=null?Math.round(c.data_age_s/60):'?'} 分钟）。</div>`;
-html+=`<div class="card"><h2>采集状态</h2><div class="grid">
-<div class="kpi"><div class="l">采集器（生成快照时）</div><div class="v">${pill(c.health==='ok'?'ok':(c.health==='warn'?'warn':'bad'),c.health_label)}</div><div class="s">数据源 ${esc(c.adapter)} · ${esc(c.state)}</div></div>
-<div class="kpi"><div class="l">快照生成时间 (GMT+8)</div><div class="v" style="font-size:16px">${esc(S.generated_at_gmt8)}</div><div class="s">距今 ${ageText(ageMs)}</div></div>
-<div class="kpi"><div class="l">最新一局时间 (GMT+8)</div><div class="v" style="font-size:16px">${esc(c.last_round_time_gmt8||t.last)}</div><div class="s">采集器心跳 ${esc(c.heartbeat_gmt8)}</div></div>
-<div class="kpi"><div class="l">历史回补</div><div class="v" style="font-size:16px">${esc(S.backfill.label)}</div><div class="s">${S.gapscan_done?'已完成全量缺口扫描':'缺口扫描尚未完成'}</div></div>
-</div></div>`;
-html+=`<div class="card"><h2>数据总量</h2><div class="grid">
-<div class="kpi"><div class="l">总局数</div><div class="v">${fmtInt(t.rounds)}</div><div class="s">${esc(t.first)} → ${esc(t.last)}</div></div>
-<div class="kpi"><div class="l">今日局数</div><div class="v">${fmtInt(t.today_rounds)}</div><div class="s">${esc(t.today)}（理论约 ${S.expected_per_day}/天）</div></div>
-<div class="kpi"><div class="l">覆盖日历日</div><div class="v">${t.day_count}</div><div class="s">完整日均 ${t.avg_full_day}，中位 ${t.median_full_day}</div></div>
-<div class="kpi"><div class="l">完整性 OK</div><div class="v">${t.integrity_pct}%</div><div class="s">${Object.entries(t.by_status).map(([k,v])=>k+' '+fmtInt(v)).join(' · ')}</div></div>
-<div class="kpi"><div class="l">检测到的缺口</div><div class="v">${an.gap_events}</div><div class="s">估计缺失局 ${an.est_missing_in_gaps}（来源另有约 2% 静默漏局，无法逐局确认）</div></div>
-</div><p class="mute" style="font-size:12.5px">“完整日均/中位”受回补进度影响：回补中的早期日期局数不全，并非真实采集量。已入库局数不等于该日所有局；无法确认的局不补。</p></div>`;
-html+=`<div class="card"><h2>最新 30 局（新→旧，GMT+8 来源时间）</h2><div>${S.latest.slice(0,30).map(r=>`<span title="${esc(r[0])} ${STATUS[r[2]]||r[2]}">${chip(r[1])}</span>`).join('')}</div><div class="mute" style="font-size:12px">最新 ${esc(S.latest[0][0])} ← 悬停可见时间</div></div>`;
-html+=`<div class="card"><h2>号码 0–36 出现次数</h2><div id="ch-freq"></div><p class="mute" style="font-size:12.5px">样本 ${fmtInt(S.freq_total)} 局；理想均值每号 ${(S.freq_total/37).toFixed(0)} 次（虚线）。偏差在随机波动范围内不代表规律。</p></div>`;
-const dn={colour:'颜色',odd_even:'单双',high_low:'大小',dozen:'Dozen',col:'Column'};
-html+=`<div class="card"><h2>分布（实际 vs 理论）</h2>`+Object.keys(dn).map(k=>`<h3>${dn[k]}</h3><div class="scroll"><table><thead><tr><th class="l">项</th><th>次数</th><th>占比</th><th>理论占比</th><th>偏差 (百分点)</th></tr></thead><tbody>${S.distributions[k].map(r=>`<tr><td class="l">${esc(r.key)}</td><td>${fmtInt(r.count)}</td><td>${r.pct}%</td><td>${r.theory_pct}%</td><td class="${cls(r.diff_pp)}">${sgn(r.diff_pp)}</td></tr>`).join('')}</tbody></table></div>`).join('')+`</div>`;
-html+=`<div class="card"><h2>每日入库局数</h2><div id="ch-days"></div><p class="mute" style="font-size:12.5px">虚线为理论约 ${S.expected_per_day} 局/天。早期日期仍在回补，今日为未完成的一天。</p></div>`;
-html+=`<div class="card"><h2>异常记录</h2><p>类型计数：${Object.entries(an.counts).map(([k,v])=>esc(k)+' '+v).join(' · ')||'无'}</p>
-<div class="scroll"><table><thead><tr><th class="l">检测时间</th><th class="l">类型</th><th class="l">局键</th></tr></thead><tbody>${an.recent.map(a=>`<tr><td class="l">${esc(a.detected_at_gmt8)}</td><td class="l">${esc(a.type)}</td><td class="l">${esc(a.round_id)}</td></tr>`).join('')}</tbody></table></div>
-<p class="mute" style="font-size:12.5px">TIE_SAME_MS：不同局恰好共享同一毫秒时间戳，保留两局（连续相同号码属正常，不据此判重复）。CONFLICT：同一时间戳出现两个不同号码，已保留并标记，不推测哪个正确。</p></div>`;
-html+=`<div class="card"><h2>数据与许可</h2><p>${esc(S.attribution)}</p><p class="mute">${esc(S.time_note)}</p></div>`;
-app.innerHTML=html;
-barChart($('#ch-freq'),S.freq.map(f=>f.n),S.freq.map(f=>f.count),S.freq.map(f=>f.n===0?'#1e8449':(RED.has(f.n)?'#c0392b':'#22262b')),{ref:S.freq_total/37,refLabel:'理想均值'});
-barChart($('#ch-days'),S.days.map(d=>d.day.slice(5)),S.days.map(d=>d.n),S.days.map(()=>'#2c6fbb'),{ref:S.expected_per_day,refLabel:'理论≈'+S.expected_per_day});
-}catch(e){app.innerHTML='<div class="banner red">数据加载失败：'+esc(e.message)+'</div>';}
+  const [S, Sum] = await Promise.all([getJSON('data/strategy.json'), getJSON('data/summary.json')]);
+  const V=S.versions, c=Sum.collector, today=S.today_date;
+  const ageMs=Date.now()-gmt8ToMs(S.generated_at_gmt8||Sum.generated_at_gmt8);
+  const health=c.health||'warn';
+  const healthLabel=c.health_label||health;
+  let html='';
+  html+=`<p class="one-line">仅为<b>虚拟资金模拟</b>，不涉及真实下注。每注期望为负（庄家优势 2.70%），短期盈亏不能说明优势。</p>`;
+  if(ageMs>2.5*3600e3) html+=`<div class="banner red">⚠ 数据生成于 ${esc(S.generated_at_gmt8)}，已 ${ageText(ageMs)} 未更新，可能已过期。</div>`;
+  else if(health!=='ok') html+=`<div class="banner red">⚠ 生成快照时采集器状态：${esc(healthLabel)}。最新一局 ${esc(c.last_round_time_gmt8||'–')}。</div>`;
+  html+=`<div class="status">
+    <span><span class="dot ${health==='ok'?'ok':(health==='warn'?'warn':'bad')}"></span>${esc(healthLabel)}</span>
+    <span class="sep">·</span>
+    <span>更新 <b class="num">${esc(S.generated_at_gmt8)}</b> GMT+8（${ageText(ageMs)}）</span>
+    <span class="sep">·</span>
+    <span>最新一局 ${esc(c.last_round_time_gmt8||'–')}</span>
+    <span class="sep">·</span>
+    <span>今日 ${esc(today)}</span>
+  </div>`;
+
+  html+=`<div class="sec-head"><h2>今日实时模拟</h2><span class="hint">每天 00:00 重置为 RM250 · 8 个版本各自独立</span></div>`;
+  html+=`<div class="vgrid">`;
+  for(const v of V){
+    const r=(S.today||{})[v], info=vMeta(v), st=(r&&r.state)||{};
+    const bal=st.balance??(r&&r.end_balance);
+    const pl=r?r.net_pl:null;
+    const phase=st.idle?'idle':(st.phase||'');
+    html+=`<article class="vcard" data-v="${esc(v)}">
+      <div class="hd">
+        <div class="name"><span class="fam ${info.fam}">${info.fam}</span>${esc(info.name)}</div>
+        <span class="state-chip ${esc(phase)}">${esc(stateText(st))}</span>
+      </div>
+      <div>
+        <div class="pl-lab">今日盈亏 RM</div>
+        <div class="pl ${cls(pl)}">${sgn(pl,1)}</div>
+      </div>
+      <div class="meta">
+        <span>余额 <b class="num">${fmtNum(bal,1)}</b> <span class="mute">/ 250</span></span>
+        <span>本场 ${st.session_pl!=null?`<b class="${cls(st.session_pl)}">${sgn(st.session_pl,1)}</b>`:'–'}</span>
+        <span>第 ${st.session??'–'} 场</span>
+      </div>
+      <div class="spark" id="sp-${esc(v)}"></div>
+      <div class="stats">
+        <div class="k"><span class="l">场次</span><span class="v">${r?r.sessions:'–'}</span></div>
+        <div class="k"><span class="l">止盈</span><span class="v pos">${r?r.tp:'–'}</span></div>
+        <div class="k"><span class="l">止损</span><span class="v neg">${r?r.sl:'–'}</span></div>
+        <div class="k"><span class="l">胜率</span><span class="v">${r?fmtPct(r.win_rate,1):'–'}</span></div>
+      </div>
+      <div class="meta mute" style="font-size:12px">${r?`${r.bets} 注 · ${r.wins} 胜 ${r.losses} 负 · 回撤 ${fmtNum(r.max_drawdown,1)}`:''}${r&&r.insufficient?` · 余额不足 ${r.insufficient}`:''}</div>
+    </article>`;
+  }
+  html+=`</div>`;
+
+  html+=`<section class="panel"><div class="sec-head" style="margin:0 0 10px"><h2 style="margin:0">每日成绩</h2><span class="hint">只追加，不改历史。今天这一行为进行中。</span></div>
+    <div class="tabs-wrap"><div class="tabs" id="dtabs"><button class="tab on" data-v="">全部版本</button>${V.map(v=>`<button class="tab" data-v="${esc(v)}">${esc(vMeta(v).short)}</button>`).join('')}</div></div>
+    <div class="scroll daily-table-wrap"><table><thead><tr>
+      <th class="l">日期</th><th class="l">版本</th><th>场次</th><th>止盈</th><th>止损</th><th class="hide-sm">不足</th>
+      <th>下注</th><th class="hide-sm">胜率</th><th class="hide-sm">流水</th><th>盈亏 RM</th><th class="hide-sm">ROI</th><th class="hide-sm">最大回撤</th><th>日末余额</th>
+    </tr></thead><tbody id="dtb"></tbody></table></div>
+    <div class="daily-cards" id="dcards"></div>
+    <div class="row" style="margin-top:10px"><button class="sec" id="dcsv">导出每日成绩 CSV</button></div>
+  </section>`;
+
+  /* 回测与理论收进参考，明确不是实时 */
+  const th=S.theory||{}, t2=S.theory_v2||{};
+  html+=`<details class="ref"><summary>参考：回测与理论（不是实时成绩）</summary>
+    <p class="mute" style="font-size:13px;margin:8px 0">回测是用历史数据按时间顺序重放，与上方实时模拟分开记录。理论假设公平单零轮盘、各局独立，选组不能改变期望。</p>
+    <div class="scroll"><table><thead><tr><th class="l">版本</th><th>回测区间</th><th>下注</th><th>盈亏 RM</th><th>ROI</th><th>止盈%</th><th>止损%</th></tr></thead><tbody>
+    ${V.map(v=>{const r=(S.backtest||{})[v];if(!r)return '';const s=r.sessions||{};return `<tr><td class="l">${esc(vMeta(v).short)}</td><td>${esc((r.from||'').slice(0,10))} → ${esc((r.to||'').slice(0,10))}</td><td>${fmtInt(r.bets)}</td><td class="${cls(r.net_pl)}">${sgn(r.net_pl,1)}</td><td class="${cls(r.roi)}">${fmtPct(r.roi)}</td><td>${s.tp_pct==null?'–':Number(s.tp_pct).toFixed(1)+'%'}</td><td>${s.sl_pct==null?'–':Number(s.sl_pct).toFixed(1)+'%'}</td></tr>`;}).join('')}
+    </tbody></table></div>
+    <p style="margin:12px 0 0;font-size:13px">每个 Session 理论期望盈亏：v1 <b class="neg">${sgn(th.exp_pl,2)}</b>　v2 <b class="neg">${sgn(t2.exp_pl,2)}</b>　（止盈概率约 ${th.p_tp!=null?(th.p_tp*100).toFixed(1)+'%':'–'} / ${(t2.p_tp*100||0).toFixed? (t2.p_tp*100).toFixed(1)+'%':'–'}，止损约 ${th.p_sl!=null?(th.p_sl*100).toFixed(1)+'%':'–'} / ${t2.p_sl!=null?(t2.p_sl*100).toFixed(1)+'%':'–'}）。</p>
+  </details>`;
+
+  app.innerHTML=html;
+  for(const v of V){
+    const cv=(S.curves_today||{})[v];
+    const end=(((S.today||{})[v]||{}).net_pl);
+    spark($('#sp-'+CSS.escape(v)), cv&&cv.points, end);
+  }
+
+  let dsel='';
+  function dailyRows(){
+    const rows=[];
+    for(const v of V){if(dsel&&v!==dsel)continue;for(const r of (S.daily||{})[v]||[]) rows.push([r,v]);}
+    rows.sort((a,b)=>a[0].day<b[0].day?1:a[0].day>b[0].day?-1:(V.indexOf(a[1])-V.indexOf(b[1])));
+    return rows;
+  }
+  function renderDaily(){
+    const rows=dailyRows();
+    $('#dtb').innerHTML=rows.map(([r,v])=>{
+      const info=vMeta(v);
+      return `<tr class="${r.live?'live':''}"><td class="l">${esc(r.day)}${r.live?' <span class="tag">进行中</span>':''}${r.partial_day&&!r.live?' <span class="mute">半天</span>':''}</td>
+        <td class="l">${esc(info.short)}</td><td>${r.sessions}</td><td>${r.tp}</td><td>${r.sl}</td><td class="hide-sm">${r.insufficient}</td>
+        <td>${r.bets}</td><td class="hide-sm">${fmtPct(r.win_rate,1)}</td><td class="hide-sm">${fmtNum(r.turnover,1)}</td>
+        <td class="${cls(r.net_pl)}">${sgn(r.net_pl,1)}</td><td class="hide-sm ${cls(r.roi)}">${fmtPct(r.roi)}</td>
+        <td class="hide-sm">${fmtNum(r.max_drawdown,1)}</td><td>${fmtNum(r.end_balance,1)}</td></tr>`;
+    }).join('')||`<tr><td class="l mute" colspan="13">还没有每日记录。过了今晚 00:00，今天这一行才会固化，并开始出现历史行。</td></tr>`;
+    $('#dcards').innerHTML=rows.map(([r,v])=>{
+      const info=vMeta(v);
+      return `<div class="dcard">
+        <div>
+          <div class="t">${esc(r.day)}${r.live?' <span class="tag">进行中</span>':''} · ${esc(info.short)}</div>
+          <div class="sub">${r.sessions} 场 · 止盈 ${r.tp} · 止损 ${r.sl} · ${r.bets} 注</div>
+        </div>
+        <div class="right">
+          <div class="pln ${cls(r.net_pl)}">${sgn(r.net_pl,1)}</div>
+          <div class="bal">余额 ${fmtNum(r.end_balance,1)}</div>
+        </div>
+      </div>`;
+    }).join('')||`<p class="mute">还没有每日记录。过了今晚 00:00，今天这一行才会固化，并开始出现历史行。</p>`;
+  }
+  renderDaily();
+  $('#dtabs').addEventListener('click',e=>{
+    const b=e.target.closest('.tab');if(!b)return;
+    dsel=b.dataset.v||'';
+    $('#dtabs').querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
+    renderDaily();
+  });
+  $('#dcsv').onclick=()=>{
+    const rows=[['日期','版本','场次','止盈','止损','余额不足','下注数','胜','负','胜率','流水','盈亏RM','ROI','最大回撤','日末余额','进行中']];
+    dailyRows().forEach(([r,v])=>rows.push([r.day,v,r.sessions,r.tp,r.sl,r.insufficient,r.bets,r.wins,r.losses,r.win_rate,r.turnover,r.net_pl,r.roi,r.max_drawdown,r.end_balance,r.live?'是':'否']));
+    downloadCSV('forward_daily.csv',rows);
+  };
+}catch(e){
+  app.innerHTML='<div class="banner red">数据加载失败：'+esc(e.message)+'</div>';
+}
 })();

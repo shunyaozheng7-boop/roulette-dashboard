@@ -1,11 +1,11 @@
-/* 公共函数：加载 JSON、号码属性推导、图表、页眉页脚。纯静态，无外部依赖。 */
+/* 公共函数：加载 JSON、号码属性、迷你图、页眉页脚。纯静态，无外部依赖。 */
 const RED = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+const GROUP_NAME = {FA:'Front A', MA:'Mid A', BA:'Back A'};
 function attrs(n){
   if(n===null||n===undefined) return null;
   if(n===0) return {colour:'Green',oe:'Zero',hl:'Zero',dozen:'Zero',col:'Zero'};
   return {colour:RED.has(n)?'Red':'Black',oe:n%2?'Odd':'Even',hl:n<=18?'Low':'High',dozen:'D'+(Math.floor((n-1)/12)+1),col:'C'+(((n-1)%3)+1)};
 }
-const STATUS = {0:'OK',1:'MISSING',2:'SUSPECT',3:'CONFLICT'};
 async function getJSON(path){
   const r = await fetch(path,{cache:'no-cache'});
   if(!r.ok) throw new Error(path+' → HTTP '+r.status);
@@ -14,49 +14,80 @@ async function getJSON(path){
 const $ = (s,el=document)=>el.querySelector(s);
 function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function fmtInt(n){return n===null||n===undefined?'–':Number(n).toLocaleString('en-US');}
-function fmtNum(n,d=2){return n===null||n===undefined||isNaN(n)?'–':Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});}
-function fmtPct(x,d=2){return x===null||x===undefined?'–':(x*100).toFixed(d)+'%';}
-function sgn(n,d=2){if(n===null||n===undefined)return '–';const t=fmtNum(n,d);return (n>0?'+':'')+t;}
+function fmtNum(n,d=2){return n===null||n===undefined||Number.isNaN(Number(n))?'–':Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});}
+function fmtPct(x,d=1){return x===null||x===undefined?'–':(x*100).toFixed(d)+'%';}
+function sgn(n,d=1){if(n===null||n===undefined||Number.isNaN(Number(n)))return '–';const t=fmtNum(n,d);return (n>0?'+':'')+t;}
 function cls(n){return n>0?'pos':(n<0?'neg':'');}
-function hms(i){const s=String(i).padStart(6,'0');return s.slice(0,2)+':'+s.slice(2,4)+':'+s.slice(4,6);}
-function chip(n){const a=attrs(n);return n===null?'<span class="mute">?</span>':`<span class="chip c-${a.colour}">${n}</span>`;}
-function gmt8ToMs(s){return Date.parse(s.replace(' ','T')+'+08:00');}
-function ageText(ms){const m=Math.round(ms/60000);if(m<60)return m+' 分钟';const h=(m/60);return h.toFixed(1)+' 小时';}
-function pill(h,label){return `<span class="pill ${h}">${esc(label)}</span>`;}
+function chip(n){const a=attrs(n);return n===null||n===undefined?'<span class="mute">?</span>':`<span class="chip c-${a.colour}">${n}</span>`;}
+function gmt8ToMs(s){return Date.parse(String(s).replace(' ','T')+'+08:00');}
+function ageText(ms){const m=Math.round(ms/60000);if(m<2)return '刚刚';if(m<60)return m+' 分钟前';const h=m/60;return h.toFixed(1)+' 小时前';}
 function downloadCSV(name,rows){
   const csv='\ufeff'+rows.map(r=>r.map(v=>{v=v===null||v===undefined?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
 }
-/* 图表 */
-function barChart(el,labels,values,colors,o={}){
-  const W=o.w||720,H=o.h||200,pl=38,pb=22,pt=8,pr=6,n=values.length,max=Math.max(...values,1)*1.08;
-  const bw=(W-pl-pr)/n;let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">`;
-  for(let i=0;i<=4;i++){const y=pt+(H-pt-pb)*(1-i/4);s+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#e8ecf0"/><text x="${pl-4}" y="${y+3}" text-anchor="end">${Math.round(max*i/4)}</text>`;}
-  values.forEach((v,i)=>{const h=(H-pt-pb)*v/max,x=pl+i*bw;s+=`<rect x="${x+1}" y="${H-pb-h}" width="${Math.max(1,bw-2)}" height="${h}" fill="${colors[i]||'#0b6b4f'}"><title>${esc(labels[i])}: ${v}</title></rect>`;
-    if(n<=40||i%Math.ceil(n/20)===0)s+=`<text x="${x+bw/2}" y="${H-6}" text-anchor="middle">${esc(labels[i])}</text>`;});
-  if(o.ref!==undefined){const y=pt+(H-pt-pb)*(1-o.ref/max);s+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#b7791f" stroke-dasharray="4 3"/><text x="${W-pr}" y="${y-3}" text-anchor="end" fill="#b7791f">${esc(o.refLabel||'')}</text>`;}
-  el.innerHTML=s+'</svg>';
+function vMeta(id){
+  const fam=id.startsWith('RS2-')?'v2':'v1';
+  if(id.includes('FrontA')) return {fam, name:'Front A 固定', short:fam+' FrontA'};
+  const m=id.match(/N(\d+)/);
+  return {fam, name:m?'N'+m[1]:id, short:fam+' '+(m?'N'+m[1]:id)};
 }
-function lineChart(el,labels,series,o={}){ /* series:[{name,color,values}] */
-  const W=o.w||720,H=o.h||220,pl=48,pb=22,pt=8,pr=8;const all=series.flatMap(s=>s.values).filter(v=>v!==null&&v!==undefined);
-  if(!all.length){el.innerHTML='<p class="mute">暂无数据</p>';return;}
-  let lo=Math.min(...all,0),hi=Math.max(...all,0);if(lo===hi){lo-=1;hi+=1;}const pad=(hi-lo)*.06;lo-=pad;hi+=pad;
-  const n=labels.length,X=i=>pl+(n<=1?0:(W-pl-pr)*i/(n-1)),Y=v=>pt+(H-pt-pb)*(1-(v-lo)/(hi-lo));
-  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">`;
-  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=Y(v);s+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#e8ecf0"/><text x="${pl-4}" y="${y+3}" text-anchor="end">${Math.abs(v)>=1000?Math.round(v):v.toFixed(1)}</text>`;}
-  s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="#9aa5b1"/>`;
-  const step=Math.max(1,Math.ceil(n/7));labels.forEach((l,i)=>{if(i%step===0||i===n-1)s+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle">${esc(l)}</text>`;});
-  series.forEach(se=>{let d='';se.values.forEach((v,i)=>{if(v===null||v===undefined)return;d+=(d?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);});s+=`<path d="${d}" fill="none" stroke="${se.color||'#0b6b4f'}" stroke-width="1.6"/>`;});
-  el.innerHTML=s+'</svg>'+(series.length>1?'<div class="legend">'+series.map(se=>`<span><i style="background:${se.color}"></i>${esc(se.name)}</span>`).join('')+'</div>':'');
+function groupLabel(g){return GROUP_NAME[g]||g||'–';}
+function groupOfPos(pos){
+  if(!pos) return '–';
+  if(/^Front/.test(pos)) return 'Front A';
+  if(/^Mid/.test(pos)) return 'Mid A';
+  if(/^Back/.test(pos)) return 'Back A';
+  return (pos.split(':')[0]||pos).trim();
 }
-const PALETTE=['#0b6b4f','#c0392b','#2c6fbb','#b7791f','#7d3c98','#17a2b8','#6c757d','#e67e22'];
-/* 页眉/页脚 */
+function stageLabel(s){
+  if(s==='BASE') return '基础注';
+  if(s==='MARTINGALE') return '马丁';
+  if(s==='SKIP') return '跳过';
+  return s||'–';
+}
+function stateText(st){
+  if(!st) return '–';
+  if(st.idle) return '今日已结束';
+  const g=groupLabel(st.group);
+  if(st.phase==='SKIP') return '跳过'+(st.skips!=null?' '+st.skips+' 场':'')+' · '+g;
+  if(st.phase==='MARTINGALE') return '马丁 RM205 · '+g;
+  if(st.phase==='BASE') return '基础注 · '+g;
+  return (st.stage||st.phase||'')+' · '+g;
+}
+
+/* 迷你累计盈亏折线，points: [[time, cum_pl, bal], ...] */
+function spark(el, points, ending){
+  if(!el) return;
+  if(!points||points.length<2){el.innerHTML='<p class="mute" style="font-size:12px;margin:8px 0 0">暂无曲线</p>';return;}
+  const W=320,H=56,pl=2,pr=2,pt=6,pb=4;
+  const ys=points.map(p=>p[1]);
+  let lo=Math.min(...ys,0), hi=Math.max(...ys,0);
+  if(lo===hi){lo-=1;hi+=1;}
+  const pad=(hi-lo)*.12;lo-=pad;hi+=pad;
+  const n=points.length, X=i=>pl+(W-pl-pr)*i/(n-1), Y=v=>pt+(H-pt-pb)*(1-(v-lo)/(hi-lo));
+  const color=ending<0?'#c0392b':(ending>0?'#147a4b':'#6a706c');
+  let d=''; points.forEach((p,i)=>{d+=(i?'L':'M')+X(i).toFixed(1)+' '+Y(p[1]).toFixed(1);});
+  const area=d+'L'+X(n-1).toFixed(1)+' '+(H-pb)+'L'+X(0).toFixed(1)+' '+(H-pb)+'Z';
+  const y0=Y(0);
+  const lastX=X(n-1), lastY=Y(points[n-1][1]);
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    <line x1="${pl}" x2="${W-pr}" y1="${y0}" y2="${y0}" stroke="#d8d3ca" stroke-dasharray="3 3"/>
+    <path d="${area}" fill="${color}" fill-opacity=".12"/>
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${lastX}" cy="${lastY}" r="2.4" fill="${color}"/>
+  </svg>`;
+}
+
 function layout(active){
-  const pages=[['index.html','总览 Dashboard'],['history.html','历史开奖'],['strategy.html','策略模拟']];
-  document.body.insertAdjacentHTML('afterbegin',`<header class="top"><h1>Evolution Auto Roulette · 数据研究</h1><nav>${pages.map(p=>`<a href="${p[0]}" class="${p[0]===active?'on':''}">${p[1]}</a>`).join('')}</nav></header>`);
-  document.body.insertAdjacentHTML('beforeend',`<footer>
-<p><b>仅为数据研究与虚拟资金模拟。</b>不涉及任何真实下注、博彩账户、充值或提款。轮盘每局为负期望（单零轮盘庄家优势 2.70%），短期盈利不代表长期优势，历史号码规律不能预测下一局。</p>
-<p>数据来源：<a href="https://livecasinodata.com/research-api">LiveCasinoData.com Research API</a>（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>）。游戏：Evolution Auto Roulette。</p>
-<p>数据局限：①时间为来源记录写入时间（批量写入，约每 3.4 分钟 5 局），不是精确开奖时间，误差最多约 3.5 分钟；②来源默认约漏 2% 的局数，缺失局不补、不推测；③来源不提供 Round ID，本站以来源时间戳作内部键；④历史数据仍在回补中，较早日期的局数可能不完整；⑤本站为静态页面，每小时更新一次，不是实时。</p>
-<p>所有时间均为 GMT+8（马来西亚时间）。本站为公开页面，知道链接的任何人都能查看。</p></footer>`);
+  const pages=[['index.html','实时成绩'],['bets.html','下注记录']];
+  document.body.insertAdjacentHTML('afterbegin',
+    `<header class="top"><div class="brand"><h1>轮盘模拟</h1><span class="sub">虚拟资金 · GMT+8</span></div>
+     <nav>${pages.map(p=>`<a href="${p[0]}" class="${p[0]===active?'on':''}">${p[1]}</a>`).join('')}</nav></header>`);
+  document.body.insertAdjacentHTML('beforeend', `<footer>
+    <p>仅为数据研究与虚拟资金模拟，不涉及真实下注、博彩账户、充值或提款。单零轮盘庄家优势 2.70%，短期盈利不是长期优势。</p>
+    <details><summary>数据来源与局限</summary>
+      <p>数据来源：<a href="https://livecasinodata.com/research-api">LiveCasinoData.com Research API</a>（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>）。游戏：Evolution Auto Roulette。</p>
+      <p>①时间为来源记录写入时间（约每 3.4 分钟批量写入约 5 局），不是精确开奖时间，误差最多约 3.5 分钟；②来源约漏 2% 的局，缺失不补、不推测；③来源不提供 Round ID；④历史仍在回补，较早日期可能不完整；⑤本站为静态页面，每小时更新一次，不是实时。所有时间为 GMT+8（马来西亚时间）。本站公开，知道链接的人都能查看。</p>
+    </details>
+  </footer>`);
 }
