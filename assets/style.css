@@ -220,3 +220,17 @@ footer p{margin:6px 0} footer a{color:var(--accent-2)}
 .live-link a{font-weight:600;color:#147a4b;text-decoration:none}
 .live-link .mute{font-size:12px}
 @media (max-width:1120px){.live-link{margin:10px 16px 0}}
+
+/* 本场余额 vs 今日累计：避免把两个数字看成同一本金 */
+.muted-explain{color:var(--mute);font-size:13px;margin:0 0 12px}
+.vcard .session-bal{margin-top:8px}
+.vcard .capital{font-size:12.5px;color:#3d4440;margin-top:2px}
+.spark-lab{font-size:11px;margin:8px 0 0}
+.vcard ul.sess{list-style:none;margin:10px 0 0;padding:8px 0 0;border-top:1px dashed var(--line,#e6e1d8);display:flex;flex-direction:column;gap:4px}
+.vcard ul.sess li{display:grid;grid-template-columns:4.2em 3.6em 4.8em auto auto;gap:6px;align-items:baseline;font-size:12px;font-variant-numeric:tabular-nums}
+.vcard ul.sess li.live{font-weight:600}
+.vcard ul.sess .sn{color:var(--mute)}
+@media (max-width:520px){
+  .vcard ul.sess li{grid-template-columns:3.6em 3.2em 4.4em auto;font-size:11.5px}
+  .vcard ul.sess li .mute{display:none}
+}

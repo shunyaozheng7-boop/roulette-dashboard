@@ -23,27 +23,39 @@ try{
     <span>今日 ${esc(today)}</span>${IS_LIVE?'<span class="sep">·</span><span class="mute">实时版 · 每 30 秒自动刷新</span>':''}
   </div>`;
 
-  html+=`<div class="sec-head"><h2>今日实时模拟</h2><span class="hint">每天 00:00 重置为 RM250 · 8 个版本各自独立</span></div>`;
+  html+=`<div class="sec-head"><h2>今日实时模拟</h2><span class="hint">每场从 RM250 重新开始 · 一天内止盈/止损后立刻开新场 · 每天 00:00 再重置 · 8 个版本各自独立</span></div>`;
+  html+=`<p class="one-line muted-explain">「今日累计盈亏」是当天所有场次盈亏的合计，不是本场余额减 250。每场各自从 RM250 起算，所以本场余额可能高于 250，而今日累计仍是亏损。</p>`;
   html+=`<div class="vgrid">`;
+  const reasonWord={TP:'止盈',SL:'止损',INSUFFICIENT:'余额不足',DAY_RESET:'日切'};
   for(const v of V){
     const r=(S.today||{})[v], info=vMeta(v), st=(r&&r.state)||{};
     const bal=st.balance??(r&&r.end_balance);
     const pl=r?r.net_pl:null;
+    const nSess=r?r.sessions:null;
+    const used=r&&r.capital_used!=null?r.capital_used:(nSess!=null?nSess*250:null);
+    const equity=r&&r.equity!=null?r.equity:(used!=null&&pl!=null?used+pl:null);
     const phase=st.idle?'idle':(st.phase||'');
+    const det=r&&r.sessions_detail?r.sessions_detail:[];
+    const sessList=det.length?det.map(x=>{
+      const rw=x.live?'进行中':(reasonWord[x.reason]||x.reason||'–');
+      return `<li class="${x.live?'live':''}"><span class="sn">第 ${x.no} 场</span><span class="sr">${esc(rw)}</span><span class="${cls(x.pl)}">${sgn(x.pl,1)}</span><span class="sb">余额 ${fmtNum(x.end_balance,1)}</span><span class="mute">${x.bets!=null?x.bets+' 注':''}</span></li>`;
+    }).join(''):'';
     html+=`<article class="vcard" data-v="${esc(v)}">
       <div class="hd">
         <div class="name"><span class="fam ${info.fam}">${info.fam}</span>${esc(info.name)}</div>
         <span class="state-chip ${esc(phase)}">${esc(stateText(st))}</span>
       </div>
       <div>
-        <div class="pl-lab">今日盈亏 RM</div>
+        <div class="pl-lab">今日累计盈亏 RM${nSess!=null?`（${nSess} 场合计）`:''}</div>
         <div class="pl ${cls(pl)}">${sgn(pl,1)}</div>
       </div>
-      <div class="meta">
-        <span>余额 <b class="num">${fmtNum(bal,1)}</b> <span class="mute">/ 250</span></span>
-        <span>本场 ${st.session_pl!=null?`<b class="${cls(st.session_pl)}">${sgn(st.session_pl,1)}</b>`:'–'}</span>
-        <span>第 ${st.session??'–'} 场</span>
+      <div class="meta session-bal">
+        <span>本场余额 <b class="num">${fmtNum(bal,1)}</b> <span class="mute">从 RM250 起</span></span>
+        <span>本场盈亏 ${st.session_pl!=null?`<b class="${cls(st.session_pl)}">${sgn(st.session_pl,1)}</b>`:'–'}</span>
+        <span>第 ${st.session??'–'} 场${st.idle?'（已结束）':'（进行中）'}</span>
       </div>
+      <div class="meta capital">${used!=null?`今日已用本金 ${nSess} × RM250 = <b>${fmtNum(used,0)}</b>`:''}${equity!=null?`　今日净值 <b class="${cls(equity-used)}">${fmtNum(equity,1)}</b>`:''}</div>
+      <div class="spark-lab mute">今日累计盈亏曲线</div>
       <div class="spark" id="sp-${esc(v)}"></div>
       <div class="stats">
         <div class="k"><span class="l">场次</span><span class="v">${r?r.sessions:'–'}</span></div>
@@ -52,15 +64,16 @@ try{
         <div class="k"><span class="l">胜率</span><span class="v">${r?fmtPct(r.win_rate,1):'–'}</span></div>
       </div>
       <div class="meta mute" style="font-size:12px">${r?`${r.bets} 注 · ${r.wins} 胜 ${r.losses} 负 · 回撤 ${fmtNum(r.max_drawdown,1)}`:''}${r&&r.insufficient?` · 余额不足 ${r.insufficient}`:''}</div>
+      ${sessList?`<ul class="sess">${sessList}</ul>`:''}
     </article>`;
   }
   html+=`</div>`;
 
-  html+=`<section class="panel"><div class="sec-head" style="margin:0 0 10px"><h2 style="margin:0">每日成绩</h2><span class="hint">只追加，不改历史。今天这一行为进行中。</span></div>
+  html+=`<section class="panel"><div class="sec-head" style="margin:0 0 10px"><h2 style="margin:0">每日成绩</h2><span class="hint">只追加，不改历史。今天这一行为进行中。盈亏是当天所有场合计；最后一场余额不是把今日盈亏加在 250 上。</span></div>
     <div class="tabs-wrap"><div class="tabs" id="dtabs"><button class="tab on" data-v="">全部版本</button>${V.map(v=>`<button class="tab" data-v="${esc(v)}">${esc(vMeta(v).short)}</button>`).join('')}</div></div>
     <div class="scroll daily-table-wrap"><table><thead><tr>
       <th class="l">日期</th><th class="l">版本</th><th>场次</th><th>止盈</th><th>止损</th><th class="hide-sm">不足</th>
-      <th>下注</th><th class="hide-sm">胜率</th><th class="hide-sm">流水</th><th>盈亏 RM</th><th class="hide-sm">ROI</th><th class="hide-sm">最大回撤</th><th>日末余额</th>
+      <th>下注</th><th class="hide-sm">胜率</th><th class="hide-sm">流水</th><th>今日盈亏</th><th class="hide-sm">已用本金</th><th class="hide-sm">今日净值</th><th class="hide-sm">ROI</th><th class="hide-sm">最大回撤</th><th>最后一场余额</th>
     </tr></thead><tbody id="dtb"></tbody></table></div>
     <div class="daily-cards" id="dcards"></div>
     <div class="row" style="margin-top:10px"><button class="sec" id="dcsv">导出每日成绩 CSV</button></div>
@@ -95,22 +108,25 @@ try{
     const rows=dailyRows();
     $('#dtb').innerHTML=rows.map(([r,v])=>{
       const info=vMeta(v);
+      const used=r.capital_used!=null?r.capital_used:(r.sessions!=null?r.sessions*250:null);
+      const eq=r.equity!=null?r.equity:(used!=null&&r.net_pl!=null?used+r.net_pl:null);
       return `<tr class="${r.live?'live':''}"><td class="l">${esc(r.day)}${r.live?' <span class="tag">进行中</span>':''}${r.partial_day&&!r.live?' <span class="mute">半天</span>':''}</td>
         <td class="l">${esc(info.short)}</td><td>${r.sessions}</td><td>${r.tp}</td><td>${r.sl}</td><td class="hide-sm">${r.insufficient}</td>
         <td>${r.bets}</td><td class="hide-sm">${fmtPct(r.win_rate,1)}</td><td class="hide-sm">${fmtNum(r.turnover,1)}</td>
-        <td class="${cls(r.net_pl)}">${sgn(r.net_pl,1)}</td><td class="hide-sm ${cls(r.roi)}">${fmtPct(r.roi)}</td>
+        <td class="${cls(r.net_pl)}">${sgn(r.net_pl,1)}</td><td class="hide-sm">${fmtNum(used,0)}</td><td class="hide-sm ${cls(eq!=null&&used!=null?eq-used:0)}">${fmtNum(eq,1)}</td>
+        <td class="hide-sm ${cls(r.roi)}">${fmtPct(r.roi)}</td>
         <td class="hide-sm">${fmtNum(r.max_drawdown,1)}</td><td>${fmtNum(r.end_balance,1)}</td></tr>`;
-    }).join('')||`<tr><td class="l mute" colspan="13">还没有每日记录。过了今晚 00:00，今天这一行才会固化，并开始出现历史行。</td></tr>`;
+    }).join('')||`<tr><td class="l mute" colspan="15">还没有每日记录。过了今晚 00:00，今天这一行才会固化，并开始出现历史行。</td></tr>`;
     $('#dcards').innerHTML=rows.map(([r,v])=>{
       const info=vMeta(v);
       return `<div class="dcard">
         <div>
           <div class="t">${esc(r.day)}${r.live?' <span class="tag">进行中</span>':''} · ${esc(info.short)}</div>
-          <div class="sub">${r.sessions} 场 · 止盈 ${r.tp} · 止损 ${r.sl} · ${r.bets} 注</div>
+          <div class="sub">${r.sessions} 场 · 止盈 ${r.tp} · 止损 ${r.sl} · ${r.bets} 注 · 已用本金 ${fmtNum(r.capital_used!=null?r.capital_used:r.sessions*250,0)}</div>
         </div>
         <div class="right">
           <div class="pln ${cls(r.net_pl)}">${sgn(r.net_pl,1)}</div>
-          <div class="bal">余额 ${fmtNum(r.end_balance,1)}</div>
+          <div class="bal">最后一场 ${fmtNum(r.end_balance,1)}</div>
         </div>
       </div>`;
     }).join('')||`<p class="mute">还没有每日记录。过了今晚 00:00，今天这一行才会固化，并开始出现历史行。</p>`;
@@ -124,8 +140,8 @@ try{
     renderDaily();
   });
   $('#dcsv').onclick=()=>{
-    const rows=[['日期','版本','场次','止盈','止损','余额不足','下注数','胜','负','胜率','流水','盈亏RM','ROI','最大回撤','日末余额','进行中']];
-    dailyRows().forEach(([r,v])=>rows.push([r.day,v,r.sessions,r.tp,r.sl,r.insufficient,r.bets,r.wins,r.losses,r.win_rate,r.turnover,r.net_pl,r.roi,r.max_drawdown,r.end_balance,r.live?'是':'否']));
+    const rows=[['日期','版本','场次','止盈','止损','余额不足','下注数','胜','负','胜率','流水','今日盈亏RM','已用本金','今日净值','ROI','最大回撤','最后一场余额','进行中']];
+    dailyRows().forEach(([r,v])=>{const used=r.capital_used!=null?r.capital_used:(r.sessions!=null?r.sessions*250:null);const eq=r.equity!=null?r.equity:(used!=null&&r.net_pl!=null?used+r.net_pl:null);rows.push([r.day,v,r.sessions,r.tp,r.sl,r.insufficient,r.bets,r.wins,r.losses,r.win_rate,r.turnover,r.net_pl,used,eq,r.roi,r.max_drawdown,r.end_balance,r.live?'是':'否']);});
     downloadCSV('forward_daily.csv',rows);
   };
   firstDraw=false;

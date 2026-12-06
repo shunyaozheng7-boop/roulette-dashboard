@@ -6,7 +6,7 @@ try{
   const V=S.versions;
   const days=[...new Set((BI.chunks||[]).map(c=>c.day))].sort();
   const today=S.today_date||days[days.length-1]||'';
-  app.innerHTML=`<p class="one-line">实时模拟的下注记录，按版本查看。时间为 GMT+8（来源写入时间，不是精确开奖时间）。${IS_LIVE?'实时版每 30 秒自动刷新。':''}</p>
+  app.innerHTML=`<p class="one-line">实时模拟的下注记录，按版本查看。时间为 GMT+8（来源写入时间，不是精确开奖时间）。「本场余额」是该注所在场次的余额，每场从 RM250 重新开始，所以止损后再开新场时会回到 250。${IS_LIVE?'实时版每 30 秒自动刷新。':''}</p>
   <section class="panel">
     <div class="tabs-wrap"><div class="tabs" id="vtabs">${V.map((v,i)=>`<button class="tab ${i===0?'on':''}" data-v="${esc(v)}">${esc(vMeta(v).short)}</button>`).join('')}</div></div>
     <div class="row">
@@ -17,7 +17,7 @@ try{
       <span class="mute" id="msg"></span>
     </div>
     <div class="scroll bet-table-wrap"><table><thead><tr>
-      <th class="l">时间 (GMT+8)</th><th>开奖</th><th>结果</th><th>盈亏</th><th>余额</th>
+      <th class="l">时间 (GMT+8)</th><th>开奖</th><th>结果</th><th>盈亏</th><th>本场余额</th>
       <th class="l">组</th><th>注型</th><th>金额</th><th>序号</th>
     </tr></thead><tbody id="tb"></tbody></table></div>
     <div class="bet-cards" id="cards"></div>
@@ -81,7 +81,7 @@ try{
       </div>
       <div class="right">
         <div class="pln ${cls(b.pl)}">${resWord(b.result)} ${sgn(b.pl,1)}</div>
-        <div class="bal">余额 ${fmtNum(b.ba,1)}</div>
+        <div class="bal">本场 ${fmtNum(b.ba,1)}</div>
       </div>
     </div>`).join('')||`<p class="mute">没有符合筛选的记录。</p>`;
     $('#pg').textContent=`${fmtInt(tot)} 笔 · 第 ${page+1} / ${pages} 页`;
