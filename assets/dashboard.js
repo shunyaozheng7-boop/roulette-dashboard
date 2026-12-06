@@ -20,6 +20,8 @@ try{
     <span class="sep">·</span>
     <span>最新一局 ${esc(c.last_round_time_gmt8||'–')}</span>
     <span class="sep">·</span>
+    <span>最近采集周期 ${esc(c.last_cycle_gmt8||'–')}</span>
+    <span class="sep">·</span>
     <span>今日 ${esc(today)}</span>${IS_LIVE?'<span class="sep">·</span><span class="mute">实时版 · 每 30 秒自动刷新</span>':''}
   </div>`;
 
